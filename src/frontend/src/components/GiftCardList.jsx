@@ -23,8 +23,15 @@ function getCategoryVisual(category = "") {
   if (lower.includes("ігр") || lower.includes("квест") || lower.includes("карт")) {
     return { gradient: "from-violet-500 to-indigo-600", icon: "🎲", label: "Ігри та дозвілля" };
   }
+  if (lower.includes("космет") || lower.includes("догляд") || lower.includes("парф")) {
+  return { gradient: "from-pink-400 to-fuchsia-600", icon: "💄", label: "Косметика та догляд" };
+  }
+
   if (lower.includes("електрон") || lower.includes("гаджет") || lower.includes("техн")) {
     return { gradient: "from-sky-500 to-blue-600", icon: "🎧", label: "Гаджети й техніка" };
+  }
+  if (lower.includes("декор") || lower.includes("інтер'єр") || lower.includes("свічк")) {
+  return { gradient: "from-amber-300 to-orange-500", icon: "🏠", label: "Дім та декор" };
   }
   if (lower.includes("музик") || lower.includes("аудіо") || lower.includes("вініл")) {
     return { gradient: "from-fuchsia-500 to-purple-600", icon: "🎵", label: "Музика" };
