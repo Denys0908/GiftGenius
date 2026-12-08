@@ -1,0 +1,13 @@
+[run]
+source = src/backend/app
+branch = True
+
+[report]
+show_missing = True
+skip_empty = True
+exclude_lines =
+    pragma: no cover
+    @abstractmethod
+
+[html]
+directory = docs/coverage
