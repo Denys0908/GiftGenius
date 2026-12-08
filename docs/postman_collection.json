@@ -1,0 +1,130 @@
+{
+  "info": {
+    "name": "GiftGenius API (ЛР-5 Інтеграція)",
+    "description": "Колекція інтеграційних запитів до REST API веб-сервісу GiftGenius (FastAPI + PostgreSQL + Gemini API).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://127.0.0.1:8000" },
+    { "key": "jwt_token", "value": "" },
+    { "key": "saved_gift_id", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Health Check (GET /)",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/"
+      }
+    },
+    {
+      "name": "2. Реєстрація користувача (FR-6)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.response.code === 201) {",
+              "  const data = pm.response.json();",
+              "  pm.collectionVariables.set('jwt_token', data.access_token);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"postman_demo@kpi.ua\",\n  \"password\": \"StrongPass123\"\n}"
+        },
+        "url": "{{base_url}}/api/v1/auth/register"
+      }
+    },
+    {
+      "name": "3. Вхід користувача (FR-6)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.response.code === 200) {",
+              "  const data = pm.response.json();",
+              "  pm.collectionVariables.set('jwt_token', data.access_token);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"postman_demo@kpi.ua\",\n  \"password\": \"StrongPass123\"\n}"
+        },
+        "url": "{{base_url}}/api/v1/auth/login"
+      }
+    },
+    {
+      "name": "4. Підбір подарунків через ШІ (FR-1..FR-5)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"recipient_age\": 21,\n  \"recipient_relation\": \"Подрузі\",\n  \"occasion\": \"День народження\",\n  \"interests\": [\"кава\", \"подорожі\", \"фотографія\"],\n  \"budget_uah\": 2500\n}"
+        },
+        "url": "{{base_url}}/api/v1/recommendations"
+      }
+    },
+    {
+      "name": "5. Зберегти подарунок у Wishlist (FR-7)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.response.code === 201) {",
+              "  const data = pm.response.json();",
+              "  pm.collectionVariables.set('saved_gift_id', data.id);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Портативна кавоварка AeroPress Go\",\n  \"category\": \"Кава та подорожі\",\n  \"estimated_price_uah\": 1950.0,\n  \"reasoning\": \"Компактна кавоварка для приготування смачної кави у подорожах.\",\n  \"links\": {\n    \"rozetka\": \"https://rozetka.com.ua/ua/search/?text=AeroPress+Go\",\n    \"prom_ua\": \"https://prom.ua/ua/search?search_term=AeroPress+Go\",\n    \"hotline\": \"https://hotline.ua/ua/sr/?q=AeroPress+Go\"\n  }\n}"
+        },
+        "url": "{{base_url}}/api/v1/wishlist"
+      }
+    },
+    {
+      "name": "6. Отримати список «Збережене» (FR-7)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+        "url": "{{base_url}}/api/v1/wishlist"
+      }
+    },
+    {
+      "name": "7. Видалити подарунок із «Збереженого» (FR-7)",
+      "request": {
+        "method": "DELETE",
+        "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+        "url": "{{base_url}}/api/v1/wishlist/{{saved_gift_id}}"
+      }
+    }
+  ]
+}
