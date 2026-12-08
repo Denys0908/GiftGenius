@@ -37,6 +37,14 @@ class SimpleRateLimiter:
 rate_limiter = SimpleRateLimiter(max_requests=10, window_seconds=60)
 
 
+def get_client_ip(request: Request) -> str:
+    """Визначає реальний IP клієнта з урахуванням проксі хмарного хостингу (NFR-4)."""
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
 def get_recommendation_service() -> GiftRecommendationService:
     """Фабрика залежностей (DIP): передає конкретні реалізації у конструктор оркестратора."""
     return GiftRecommendationService(
@@ -52,7 +60,7 @@ def post_recommendations(
     service: GiftRecommendationService = Depends(get_recommendation_service),
 ):
     """Публічний маршрут генерації 3–5 рекомендацій подарунків (FR-3, FR-4, FR-5, NFR-3, NFR-4)."""
-    client_ip = request.client.host if request.client else "unknown"
+    client_ip = get_client_ip(request)
     rate_limiter.check(client_ip)
 
     try:
