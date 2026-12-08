@@ -25,10 +25,22 @@ class Settings:
     JWT_ALGORITHM: str = os.getenv("JWT_ALGORITHM", "HS256")
     JWT_EXPIRE_MINUTES: int = int(os.getenv("JWT_EXPIRE_MINUTES", "60"))
 
+    # Заголовки з реальним IP клієнта, які виставляє довірений edge-проксі (Cloudflare перед Render).
+    # X-Forwarded-For навмисно НЕ використовується: Render лише дописує до нього IP,
+    # тому перше значення контролює клієнт (дефект D-1, ЛР-6).
+    CLIENT_IP_HEADERS: list[str] = [
+        header.strip().lower()
+        for header in os.getenv("CLIENT_IP_HEADERS", "true-client-ip,cf-connecting-ip").split(",")
+        if header.strip()
+    ]
+
     # Дозволені домени для політики CORS (NFR-4)
     ALLOWED_ORIGINS: list[str] = [
         origin.strip()
-        for origin in os.getenv("ALLOWED_ORIGINS", "http://localhost:5173").split(",")
+        for origin in os.getenv(
+            "ALLOWED_ORIGINS",
+            "http://localhost:5173,http://127.0.0.1:5173",
+        ).split(",")
         if origin.strip()
     ]
 
