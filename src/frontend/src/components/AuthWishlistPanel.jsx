@@ -53,10 +53,11 @@ export default function AuthWishlistPanel({
 
         <form onSubmit={handleFormSubmit} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
+            <label htmlFor="auth-email" className="block text-sm font-medium text-slate-700 mb-1">
               Електронна пошта
             </label>
             <input
+              id="auth-email"
               type="email"
               required
               value={email}
@@ -67,10 +68,11 @@ export default function AuthWishlistPanel({
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
+            <label htmlFor="auth-password" className="block text-sm font-medium text-slate-700 mb-1">
               Пароль (мінімум 8 символів)
             </label>
             <input
+              id="auth-password"
               type="password"
               required
               minLength={8}

@@ -85,6 +85,13 @@ export default function App() {
     setWishlist([]);
   };
 
+  // JWT живе 60 хв: якщо сервер відповів 401 посеред сесії — виходимо й просимо увійти знову (дефект D-4, ЛР-6)
+  const handleExpiredSession = () => {
+    handleLogout();
+    setActiveTab("cabinet");
+    setAuthError("Сесія завершилася. Увійдіть знову, щоб продовжити роботу зі «Збереженим».");
+  };
+
   const handleSaveToWishlist = async (card) => {
     if (!token) {
       setActiveTab("cabinet");
@@ -96,6 +103,10 @@ export default function App() {
       setWishlist((prev) => [saved, ...prev]);
       setInfoMessage(`«${card.title}» додано до списку «Збережене».`);
     } catch (err) {
+      if (err.status === 401) {
+        handleExpiredSession();
+        return;
+      }
       setErrorMessage(err.message);
     }
   };
@@ -105,6 +116,10 @@ export default function App() {
       await apiAdapter.deleteFromWishlist(giftId, token);
       setWishlist((prev) => prev.filter((item) => item.id !== giftId));
     } catch (err) {
+      if (err.status === 401) {
+        handleExpiredSession();
+        return;
+      }
       setErrorMessage(err.message);
     }
   };
