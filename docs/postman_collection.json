@@ -1,130 +1,611 @@
 {
   "info": {
-    "name": "GiftGenius API (ЛР-5 Інтеграція)",
-    "description": "Колекція інтеграційних запитів до REST API веб-сервісу GiftGenius (FastAPI + PostgreSQL + Gemini API).",
+    "name": "GiftGenius API (ЛР-6 Тестування та валідація)",
+    "description": "Автоматизовані API-тести для Postman/Newman. Папки 01-03 не звертаються до Gemini; папка 04 витрачає 1 запит квоти.\nЗапуск: npx newman run docs/postman_collection.json --env-var base_url=https://<backend> --folder \"01 Smoke та валідація\" --folder \"02 Автентифікація\" --folder \"03 Wishlist та безпека\"",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    { "key": "base_url", "value": "http://127.0.0.1:8000" },
-    { "key": "jwt_token", "value": "" },
-    { "key": "saved_gift_id", "value": "" }
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:8000"
+    },
+    {
+      "key": "frontend_origin",
+      "value": "http://localhost:5173"
+    },
+    {
+      "key": "test_email",
+      "value": ""
+    },
+    {
+      "key": "test_email_b",
+      "value": ""
+    },
+    {
+      "key": "jwt_token",
+      "value": ""
+    },
+    {
+      "key": "jwt_token_b",
+      "value": ""
+    },
+    {
+      "key": "saved_gift_id",
+      "value": ""
+    }
   ],
   "item": [
     {
-      "name": "1. Health Check (GET /)",
-      "request": {
-        "method": "GET",
-        "url": "{{base_url}}/"
-      }
-    },
-    {
-      "name": "2. Реєстрація користувача (FR-6)",
-      "event": [
+      "name": "01 Smoke та валідація",
+      "item": [
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "if (pm.response.code === 201) {",
-              "  const data = pm.response.json();",
-              "  pm.collectionVariables.set('jwt_token', data.access_token);",
-              "}"
-            ]
+          "name": "API-01 Health check (GET /)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Відповідь <= 1000 мс (NFR-1)', () => pm.expect(pm.response.responseTime).to.be.below(1000));",
+                  "pm.test('status = ok', () => pm.expect(pm.response.json().status).to.eql('ok'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/"
+          }
+        },
+        {
+          "name": "API-02 Вік 0 -> 422 (FR-2)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422 Unprocessable Entity', () => pm.response.to.have.status(422));",
+                  "pm.test('Pydantic вказує на recipient_age', () => pm.expect(JSON.stringify(pm.response.json().detail)).to.include('recipient_age'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/recommendations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"recipient_age\": 0,\n  \"recipient_relation\": \"Подрузі\",\n  \"occasion\": \"День народження\",\n  \"interests\": [\n    \"кава\",\n    \"подорожі\",\n    \"фотографія\"\n  ],\n  \"budget_uah\": 2500\n}"
+            }
+          }
+        },
+        {
+          "name": "API-03 6 тегів і бюджет 0 -> 422 (FR-2)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422 Unprocessable Entity', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/recommendations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"recipient_age\": 21,\n  \"recipient_relation\": \"Подрузі\",\n  \"occasion\": \"День народження\",\n  \"interests\": [\n    \"1\",\n    \"2\",\n    \"3\",\n    \"4\",\n    \"5\",\n    \"6\"\n  ],\n  \"budget_uah\": 0\n}"
+            }
+          }
+        },
+        {
+          "name": "API-04 Привід із пробілів -> 422 (D-2)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422 для occasion = \"   \"', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/recommendations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"recipient_age\": 21,\n  \"recipient_relation\": \"Подрузі\",\n  \"occasion\": \"   \",\n  \"interests\": [\n    \"кава\",\n    \"подорожі\",\n    \"фотографія\"\n  ],\n  \"budget_uah\": 2500\n}"
+            }
           }
         }
-      ],
-      "request": {
-        "method": "POST",
-        "header": [{ "key": "Content-Type", "value": "application/json" }],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"email\": \"postman_demo@kpi.ua\",\n  \"password\": \"StrongPass123\"\n}"
-        },
-        "url": "{{base_url}}/api/v1/auth/register"
-      }
+      ]
     },
     {
-      "name": "3. Вхід користувача (FR-6)",
-      "event": [
+      "name": "02 Автентифікація",
+      "item": [
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "if (pm.response.code === 200) {",
-              "  const data = pm.response.json();",
-              "  pm.collectionVariables.set('jwt_token', data.access_token);",
-              "}"
-            ]
+          "name": "API-05 Реєстрація -> 201 + JWT (FR-6)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('test_email', `newman-${Date.now()}@example.com`);",
+                  "pm.collectionVariables.set('test_email_b', `newman-b-${Date.now()}@example.com`);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "const tokenBody = pm.response.json();",
+                  "pm.test('bearer-токен JWT з TTL 3600 с', () => {",
+                  "  pm.expect(tokenBody.token_type).to.eql('bearer');",
+                  "  pm.expect(tokenBody.access_token.split('.')).to.have.length(3);",
+                  "  pm.expect(tokenBody.expires_in).to.eql(3600);",
+                  "});",
+                  "pm.collectionVariables.set('jwt_token', tokenBody.access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{test_email}}\",\n  \"password\": \"StrongPass123\"\n}"
+            }
+          }
+        },
+        {
+          "name": "API-06 Повторна реєстрація -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 Conflict', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{test_email}}\",\n  \"password\": \"StrongPass123\"\n}"
+            }
+          }
+        },
+        {
+          "name": "API-07 Вхід (email у верхньому регістрі) -> 200",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = JSON.parse(pm.request.body.raw);",
+                  "body.email = pm.collectionVariables.get('test_email').toUpperCase();",
+                  "pm.request.body.raw = JSON.stringify(body);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Вхід <= 1000 мс (NFR-1)', () => pm.expect(pm.response.responseTime).to.be.below(1000));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{test_email}}\",\n  \"password\": \"StrongPass123\"\n}"
+            }
+          }
+        },
+        {
+          "name": "API-08 Невірний пароль -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 Unauthorized', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{test_email}}\",\n  \"password\": \"WrongPass123\"\n}"
+            }
+          }
+        },
+        {
+          "name": "API-09 Пароль > 72 байтів -> 422 (D-3)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422 Unprocessable Entity', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"too-long-{{$timestamp}}@example.com\",\n  \"password\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n}"
+            }
           }
         }
-      ],
-      "request": {
-        "method": "POST",
-        "header": [{ "key": "Content-Type", "value": "application/json" }],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"email\": \"postman_demo@kpi.ua\",\n  \"password\": \"StrongPass123\"\n}"
-        },
-        "url": "{{base_url}}/api/v1/auth/login"
-      }
+      ]
     },
     {
-      "name": "4. Підбір подарунків через ШІ (FR-1..FR-5)",
-      "request": {
-        "method": "POST",
-        "header": [{ "key": "Content-Type", "value": "application/json" }],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"recipient_age\": 21,\n  \"recipient_relation\": \"Подрузі\",\n  \"occasion\": \"День народження\",\n  \"interests\": [\"кава\", \"подорожі\", \"фотографія\"],\n  \"budget_uah\": 2500\n}"
-        },
-        "url": "{{base_url}}/api/v1/recommendations"
-      }
-    },
-    {
-      "name": "5. Зберегти подарунок у Wishlist (FR-7)",
-      "event": [
+      "name": "03 Wishlist та безпека",
+      "item": [
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "if (pm.response.code === 201) {",
-              "  const data = pm.response.json();",
-              "  pm.collectionVariables.set('saved_gift_id', data.id);",
-              "}"
-            ]
+          "name": "API-10 Без токена -> 401/403 (NFR-4)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Доступ заборонено', () => pm.expect(pm.response.code).to.be.oneOf([401, 403]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/wishlist"
+          }
+        },
+        {
+          "name": "API-11 Підроблений JWT -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 Unauthorized', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer fake.forged.token"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/wishlist"
+          }
+        },
+        {
+          "name": "API-12 Зберегти картку -> 201 (FR-7)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "const item = pm.response.json();",
+                  "pm.test('Запис містить id, user_id, посилання та created_at', () => {",
+                  "  pm.expect(item).to.include.keys('id', 'user_id', 'rozetka_url', 'prom_url', 'hotline_url', 'created_at');",
+                  "});",
+                  "pm.collectionVariables.set('saved_gift_id', item.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/wishlist",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Портативна кавоварка AeroPress Go\",\n  \"category\": \"Кава та подорожі\",\n  \"estimated_price_uah\": 1950.0,\n  \"reasoning\": \"Компактна кавоварка для подорожей.\",\n  \"links\": {\n    \"rozetka\": \"https://rozetka.com.ua/ua/search/?text=AeroPress+Go\",\n    \"prom_ua\": \"https://prom.ua/ua/search?search_term=AeroPress+Go\",\n    \"hotline\": \"https://hotline.ua/ua/sr/?q=AeroPress+Go\"\n  }\n}"
+            }
+          }
+        },
+        {
+          "name": "API-13 Список «Збережене» -> 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Список містить збережену картку', () => {",
+                  "  const ids = pm.response.json().map((g) => g.id);",
+                  "  pm.expect(ids).to.include(pm.collectionVariables.get('saved_gift_id'));",
+                  "});",
+                  "pm.test('Запит до БД <= 1000 мс (NFR-1)', () => pm.expect(pm.response.responseTime).to.be.below(1000));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/wishlist"
+          }
+        },
+        {
+          "name": "API-14 Другий користувач (для IDOR)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('jwt_token_b', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{test_email_b}}\",\n  \"password\": \"StrongPass123\"\n}"
+            }
+          }
+        },
+        {
+          "name": "API-15 IDOR: чужий запис -> 404 (NFR-4)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 Not Found — чужий запис не видаляється', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt_token_b}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/wishlist/{{saved_gift_id}}"
+          }
+        },
+        {
+          "name": "API-16 Видалити власний запис -> 204",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204 No Content', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/wishlist/{{saved_gift_id}}"
+          }
+        },
+        {
+          "name": "API-17 Повторне видалення -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 Not Found', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt_token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/wishlist/{{saved_gift_id}}"
+          }
+        },
+        {
+          "name": "API-18 CORS для фронтенду Vercel",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Access-Control-Allow-Origin = фронтенд', () => {",
+                  "  pm.expect(pm.response.headers.get('Access-Control-Allow-Origin')).to.eql(pm.collectionVariables.get('frontend_origin'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "OPTIONS",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{frontend_origin}}"
+              },
+              {
+                "key": "Access-Control-Request-Method",
+                "value": "POST"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/recommendations"
           }
         }
-      ],
-      "request": {
-        "method": "POST",
-        "header": [
-          { "key": "Content-Type", "value": "application/json" },
-          { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"title\": \"Портативна кавоварка AeroPress Go\",\n  \"category\": \"Кава та подорожі\",\n  \"estimated_price_uah\": 1950.0,\n  \"reasoning\": \"Компактна кавоварка для приготування смачної кави у подорожах.\",\n  \"links\": {\n    \"rozetka\": \"https://rozetka.com.ua/ua/search/?text=AeroPress+Go\",\n    \"prom_ua\": \"https://prom.ua/ua/search?search_term=AeroPress+Go\",\n    \"hotline\": \"https://hotline.ua/ua/sr/?q=AeroPress+Go\"\n  }\n}"
-        },
-        "url": "{{base_url}}/api/v1/wishlist"
-      }
+      ]
     },
     {
-      "name": "6. Отримати список «Збережене» (FR-7)",
-      "request": {
-        "method": "GET",
-        "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
-        "url": "{{base_url}}/api/v1/wishlist"
-      }
-    },
-    {
-      "name": "7. Видалити подарунок із «Збереженого» (FR-7)",
-      "request": {
-        "method": "DELETE",
-        "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
-        "url": "{{base_url}}/api/v1/wishlist/{{saved_gift_id}}"
-      }
+      "name": "04 ШІ live (витрачає 1 запит квоти Gemini)",
+      "item": [
+        {
+          "name": "API-19 Підбір подарунків через Gemini (FR-3...FR-5)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const cards = pm.response.json();",
+                  "pm.test('Від 1 до 5 карток, усі в межах бюджету (FR-3, FR-4)', () => {",
+                  "  pm.expect(cards.length).to.be.within(1, 5);",
+                  "  cards.forEach((c) => pm.expect(Number(c.estimated_price_uah)).to.be.at.most(2500));",
+                  "});",
+                  "pm.test('Посилання на Rozetka, Prom.ua, Hotline (FR-5)', () => {",
+                  "  cards.forEach((c) => pm.expect(c.links).to.have.all.keys('rozetka', 'prom_ua', 'hotline'));",
+                  "});",
+                  "pm.test('Генерація <= 8000 мс (NFR-1)', () => pm.expect(pm.response.responseTime).to.be.below(8000));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/recommendations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"recipient_age\": 21,\n  \"recipient_relation\": \"Подрузі\",\n  \"occasion\": \"День народження\",\n  \"interests\": [\n    \"кава\",\n    \"подорожі\",\n    \"фотографія\"\n  ],\n  \"budget_uah\": 2500\n}"
+            }
+          }
+        }
+      ]
     }
   ]
 }
