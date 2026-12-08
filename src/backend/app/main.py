@@ -11,7 +11,7 @@ SQLAlchemyBase.metadata.create_all(bind=engine)
 
 app = FastAPI(
     title="GiftGenius API",
-    description="REST API веб-сервісу персоналізованого підбору подарунків (ЛР-4).",
+    description="REST API веб-сервісу персоналізованого підбору подарунків.",
     version="1.0.0",
 )
 
