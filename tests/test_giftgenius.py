@@ -1,3 +1,4 @@
+import time
 from decimal import Decimal
 from uuid import uuid4
 import pytest
@@ -5,6 +6,20 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
+
+from app.routers.auth_router import auth_rate_limiter
+from app.database import get_db
+from app.main import app
+from app.models import SQLAlchemyBase, SavedGift, User
+
+from decimal import Decimal
+from uuid import uuid4
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
 
 from app.routers.auth_router import auth_rate_limiter
 from app.database import get_db
@@ -412,3 +427,155 @@ def test_auth_login_rate_limit_429(test_client):
 
     blocked = test_client.post("/api/v1/auth/login", json=bad_creds)
     assert blocked.status_code == 429
+
+
+
+
+
+
+
+
+# === 7. Наскрізні інтеграційні тести модулів системи (ЛР-5) ===
+
+def test_full_e2e_user_flow_integration(test_client):
+    """
+    Перевіряє повний інтеграційний цикл взаємодії модулів (UC-1, UC-2, UC-4):
+    Реєстрація -> Вхід -> Підбір ідей -> Збереження у Wishlist -> Перегляд -> Видалення.
+    """
+    app.dependency_overrides[get_recommendation_service] = lambda: GiftRecommendationService(
+        ai_client=MockAIClient(),
+        link_generator=MarketplaceLinkGenerator(),
+    )
+
+    creds = {"email": "integration@kpi.ua", "password": "StrongPassword123"}
+
+    # 1. Реєстрація (FR-6)
+    reg_res = test_client.post("/api/v1/auth/register", json=creds)
+    assert reg_res.status_code == 201
+    assert "access_token" in reg_res.json()
+
+    # 2. Повторний вхід для перевірки bcrypt + JWT (FR-6)
+    login_res = test_client.post("/api/v1/auth/login", json=creds)
+    assert login_res.status_code == 200
+    token = login_res.json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # 3. Підбір подарунків із фільтром бюджету та посиланнями (FR-1..FR-5)
+    rec_res = test_client.post(
+        "/api/v1/recommendations",
+        json={
+            "recipient_age": 21,
+            "recipient_relation": "Подрузі",
+            "occasion": "День народження",
+            "interests": ["малювання", "ігри"],
+            "budget_uah": 1500,
+        },
+    )
+    assert rec_res.status_code == 200
+    cards = rec_res.json()
+    assert len(cards) == 3
+    first_card = cards[0]
+    assert "rozetka" in first_card["links"]
+
+    # 4. Збереження обраної картки в БД (FR-7)
+    save_res = test_client.post("/api/v1/wishlist", json=first_card, headers=headers)
+    assert save_res.status_code == 201
+    saved_item = save_res.json()
+    assert saved_item["title"] == first_card["title"]
+    assert "created_at" in saved_item
+    gift_id = saved_item["id"]
+
+    # 5. Перегляд списку «Збережене» (FR-7)
+    list_res = test_client.get("/api/v1/wishlist", headers=headers)
+    assert list_res.status_code == 200
+    assert len(list_res.json()) == 1
+    assert list_res.json()[0]["id"] == gift_id
+
+    # 6. Видалення картки та перевірка 404 при повторній спробі (FR-7)
+    del_res = test_client.delete(f"/api/v1/wishlist/{gift_id}", headers=headers)
+    assert del_res.status_code == 204
+
+    del_again = test_client.delete(f"/api/v1/wishlist/{gift_id}", headers=headers)
+    assert del_again.status_code == 404
+
+    empty_list = test_client.get("/api/v1/wishlist", headers=headers)
+    assert empty_list.status_code == 200
+    assert empty_list.json() == []
+
+
+def test_orm_cascade_delete_user_removes_saved_gifts(tmp_path):
+    """Перевіряє композицію User -> SavedGift (ЛР-2): видалення користувача видаляє його картки."""
+    db_file = tmp_path / "cascade_test.db"
+    test_engine = create_engine(f"sqlite:///{db_file}", connect_args={"check_same_thread": False})
+    TestingSession = sessionmaker(autocommit=False, autoflush=False, bind=test_engine)
+    SQLAlchemyBase.metadata.create_all(bind=test_engine)
+
+    db = TestingSession()
+    try:
+        user = User(email="cascade@kpi.ua", password_hash="hashed_password_placeholder")
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+        assert user.verify_access() is True
+
+        gift = SavedGift(
+            user_id=user.id,
+            title="Набір для каліграфії",
+            category="Творчість",
+            estimated_price_uah=Decimal("850.00"),
+            reasoning="Гарний подарунок для хобі.",
+        )
+        db.add(gift)
+        db.commit()
+        assert db.query(SavedGift).count() == 1
+
+        # Видаляємо користувача — збережена картка має видалитися каскадно
+        db.delete(user)
+        db.commit()
+        assert db.query(SavedGift).count() == 0
+    finally:
+        db.close()
+        test_engine.dispose()
+
+
+def test_api_cors_headers_for_frontend_origin(test_client):
+    """Перевіряє сумісність Frontend <-> Backend за політикою CORS (NFR-4)."""
+    response = test_client.options(
+        "/api/v1/recommendations",
+        headers={
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "POST",
+        },
+    )
+    assert response.status_code == 200
+    assert response.headers.get("access-control-allow-origin") == "http://localhost:5173"
+
+
+def test_wishlist_db_response_time_within_nfr1(test_client):
+    """Перевіряє базову швидкодію операцій із БД у межах нормативу NFR-1 (<= 1.0 с)."""
+    token = test_client.post(
+        "/api/v1/auth/register",
+        json={"email": "speed@kpi.ua", "password": "SpeedPassword123"},
+    ).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    gift_card = {
+        "title": "Термокружка Contigo",
+        "category": "Подорожі",
+        "estimated_price_uah": 1100.0,
+        "reasoning": "Тримає температуру напою в дорозі.",
+        "links": {
+            "rozetka": "https://rozetka.com.ua/ua/search/?text=Contigo",
+            "prom_ua": "https://prom.ua/ua/search?search_term=Contigo",
+            "hotline": "https://hotline.ua/ua/sr/?q=Contigo",
+        },
+    }
+
+    start = time.perf_counter()
+    save_res = test_client.post("/api/v1/wishlist", json=gift_card, headers=headers)
+    list_res = test_client.get("/api/v1/wishlist", headers=headers)
+    elapsed = time.perf_counter() - start
+
+    assert save_res.status_code == 201
+    assert list_res.status_code == 200
+    assert elapsed < 1.0

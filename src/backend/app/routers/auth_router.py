@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import User
-from app.routers.gift_router import SimpleRateLimiter
+from app.routers.gift_router import SimpleRateLimiter, get_client_ip
 from app.schemas import TokenResponseSchema, UserAuthSchema
 from app.services import AuthService
 
@@ -35,7 +35,7 @@ def post_register(
     db: Session = Depends(get_db),
 ):
     """Реєстрація нового користувача з видачею JWT (FR-6, UC-4)."""
-    client_ip = request.client.host if request.client else "unknown"
+    client_ip = get_client_ip(request)
     auth_rate_limiter.check(client_ip)
     return auth_service.register_user(db, dto)
 
@@ -47,6 +47,6 @@ def post_login(
     db: Session = Depends(get_db),
 ):
     """Автентифікація користувача за email та паролем (FR-6, UC-4)."""
-    client_ip = request.client.host if request.client else "unknown"
+    client_ip = get_client_ip(request)
     auth_rate_limiter.check(client_ip)
     return auth_service.authenticate_user(db, dto)
