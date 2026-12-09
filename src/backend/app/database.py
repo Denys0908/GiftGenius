@@ -2,10 +2,15 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from app.config import settings
 
-# Деякі хмарні платформи видають префікс postgres://, який SQLAlchemy 2.0 вимагає замінити на postgresql://
-database_url = settings.DATABASE_URL
-if database_url.startswith("postgres://"):
-    database_url = database_url.replace("postgres://", "postgresql://", 1)
+
+def normalize_database_url(url: str) -> str:
+    """Деякі хмарні платформи видають префікс postgres://, який SQLAlchemy 2.0 вимагає замінити на postgresql://."""
+    if url.startswith("postgres://"):
+        return url.replace("postgres://", "postgresql://", 1)
+    return url
+
+
+database_url = normalize_database_url(settings.DATABASE_URL)
 
 # Локальний фолбек на SQLite потребує check_same_thread=False для роботи з FastAPI
 is_sqlite = database_url.startswith("sqlite")

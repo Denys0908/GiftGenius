@@ -1,6 +1,7 @@
 import time
 from fastapi import APIRouter, Depends, HTTPException, Request
 
+from app.config import settings
 from app.schemas import GiftCardSchema, GiftCriteriaSchema
 from app.services import (
     GeminiAIClient,
@@ -16,13 +17,27 @@ router = APIRouter(prefix="/api/v1", tags=["Recommendations"])
 class SimpleRateLimiter:
     """Обмежувач частоти запитів у пам'яті: не більше 10 запитів за 60 с з одного IP (NFR-4)."""
 
-    def __init__(self, max_requests: int = 10, window_seconds: int = 60):
+    def __init__(
+        self,
+        max_requests: int = 10,
+        window_seconds: int = 60,
+        max_tracked_clients: int = 10_000,
+    ):
         self.max_requests = max_requests
         self.window_seconds = window_seconds
+        self.max_tracked_clients = max_tracked_clients
         self._requests: dict[str, list[float]] = {}
+
+    def _purge_stale(self, now: float) -> None:
+        """Видаляє клієнтів без запитів у поточному вікні, щоб словник не ріс необмежено (ЛР-6)."""
+        stale = [ip for ip, stamps in self._requests.items() if now - stamps[-1] >= self.window_seconds]
+        for ip in stale:
+            del self._requests[ip]
 
     def check(self, client_ip: str) -> None:
         now = time.monotonic()
+        if len(self._requests) >= self.max_tracked_clients:
+            self._purge_stale(now)
         # Залишаємо лише мітки часу за останні 60 секунд
         recent = [t for t in self._requests.get(client_ip, []) if now - t < self.window_seconds]
         if len(recent) >= self.max_requests:
@@ -38,10 +53,16 @@ rate_limiter = SimpleRateLimiter(max_requests=10, window_seconds=60)
 
 
 def get_client_ip(request: Request) -> str:
-    """Визначає реальний IP клієнта з урахуванням проксі хмарного хостингу (NFR-4)."""
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
+    """
+    Визначає реальний IP клієнта для Rate Limiting (NFR-4).
+    Довіряємо лише заголовкам, які перезаписує edge-проксі Cloudflare перед Render
+    (True-Client-IP / CF-Connecting-IP). Перше значення X-Forwarded-For контролює клієнт,
+    тому воно не використовується (виправлення дефекту D-1, ЛР-6).
+    """
+    for header in settings.CLIENT_IP_HEADERS:
+        value = request.headers.get(header)
+        if value:
+            return value.split(",")[0].strip()
     return request.client.host if request.client else "unknown"
 
 

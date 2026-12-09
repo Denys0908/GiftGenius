@@ -24,3 +24,7 @@ build/
 .idea/
 .DS_Store
 Thumbs.db
+# === Звіти тестування (ЛР-6) ===
+.coverage
+htmlcov/
+docs/coverage/

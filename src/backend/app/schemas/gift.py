@@ -8,6 +8,9 @@ from app.schemas.base import PydanticBaseModel
 class GiftCriteriaSchema(PydanticBaseModel):
     """Вхідна DTO-схема анкети критеріїв підбору подарунка (FR-1, FR-2)."""
 
+    # Обрізання пробілів до перевірки min_length: рядок «   » більше не проходить валідацію (дефект D-2, ЛР-6)
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     recipient_age: int = Field(..., ge=1, le=120, description="Вік одержувача від 1 до 120 років")
     recipient_relation: str = Field(..., min_length=1, max_length=100, description="Кому подарунок")
     occasion: str = Field(..., min_length=1, max_length=100, description="Святковий привід")
